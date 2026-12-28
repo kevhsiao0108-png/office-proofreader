@@ -54,8 +54,8 @@ public partial class PanelWindow : Window
         var work = a.Screen.Work;
         Native.Move(h, work.Left, work.Top); // 先移到該螢幕，縮放比例才正確
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        int width = (int)(Width * scale), height = (int)(Math.Min(660 * scale, work.Height * 0.85)), gap = (int)(56 * scale);
-        Height = height / scale;
+        int width = (int)(Width * scale), height = (int)Math.Min(660 * scale, work.Height * 0.85), gap = (int)(56 * scale);
+        Root.MaxHeight = height / scale - 2; // 高度跟著內容，上緣固定，變高變矮時標題列不會移動
         Native.Move(h, a.Dock.Right ? work.Right - width - gap : work.Left + gap, work.Top + (work.Height - height) / 2);
     }
 
@@ -102,8 +102,8 @@ public partial class PanelWindow : Window
     {
         _judging?.Cancel();
         (_source, _session) = (null, null);
-        SourceName.Text = "文字校對";
-        SourceSize.Text = Remaining.Text = "";
+        SourceName.Text = "";
+        Heading.Visibility = Visibility.Visible;
         Say("");
         Tabs.Visibility = NoticeBox.Visibility = Judging.Visibility = ApplyRules.Visibility = Visibility.Collapsed;
         List.ItemsSource = _cards = [];
@@ -153,11 +153,11 @@ public partial class PanelWindow : Window
         bool judging = session.Pending && !_judgeFailed;
 
         Tabs.Visibility = Visibility.Visible;
+        Heading.Visibility = Visibility.Collapsed;
         TypoTab.Header = "錯字 " + (judging ? "…" : counts[0]);
         TermTab.Header = $"用語 {counts[1]}";
         RuleTab.Header = $"規則 {counts[2]}";
         SourceName.Text = source.Name;
-        SourceSize.Text = $"  {session.Text.Length:N0} 字";
 
         var model = App.Settings is { UseModel: true, CheckChinese: true } && App.Model is { IsCompletedSuccessfully: true } m ? m.Result : default((SentenceModel? Model, string? Error)?);
         bool missing = model is { Model: null, Error: null };
@@ -166,12 +166,16 @@ public partial class PanelWindow : Window
         NoticeBox.Visibility = Shown(Notice.Text != "");
 
         var cards = ReviewCard.Build(session.Issues, kind);
-        _cards = cards.Select((c, n) => c.IsGroup
-            ? new GroupCard(c, session.Text, source.CanApply, _shown.TryGetValue(c.Key, out int shown) ? shown : kind != IssueKind.Rule ? 2 : n == 0 ? RowsPerPage : 0)
+        string? open = _selected < _cards.Count ? _cards[_selected].Card.Key : null;
+        _cards = cards.Select(c => c.IsGroup
+            ? new GroupCard(c, session.Text, source.CanApply, _shown.TryGetValue(c.Key, out int shown) ? shown : kind != IssueKind.Rule ? 2 : 0)
             : (CardItem)new SingleCard(c, session.Text, source.CanApply)).ToList();
-        if (top) _selected = 0;
+        // 改了別項時，原本展開的那項不變；展開的那項處理完，就換下一項
+        int still = _cards.FindIndex(c => c.Card.Key == open);
+        if (top) _selected = 0; else if (still >= 0) _selected = still;
         _selected = Math.Clamp(_selected, 0, Math.Max(0, _cards.Count - 1));
-        if (_cards.Count > 0) _cards[_selected].IsSelected = true;
+        if (kind == IssueKind.Rule) foreach (var g in _cards.OfType<GroupCard>()) g.IsSelected = g.Rows.Count > 0;
+        else if (_cards.Count > 0) _cards[_selected].IsSelected = true;
 
         double offset = top ? 0 : Scroller(List)?.VerticalOffset ?? 0;
         List.ItemsSource = _cards;
@@ -180,7 +184,7 @@ public partial class PanelWindow : Window
 
         bool here = judging && kind == IssueKind.Typo;
         Judging.Visibility = Shown(here);
-        Judging.Margin = _cards.Count == 0 ? new(40, 72, 40, 0) : new(40, 16, 40, 4);
+        Judging.Margin = _cards.Count == 0 ? new(40, 40, 40, 32) : new(40, 16, 40, 12);
         JudgeHint.Visibility = Shown(counts[1] + counts[2] > 0);
         SetClean(!session.Pending && session.Issues.Count == 0 && IsVisible);
 
@@ -196,9 +200,7 @@ public partial class PanelWindow : Window
 
         int fixable = cards.Sum(c => c.Fixable);
         bool rules = kind == IssueKind.Rule && source.CanApply && fixable > 0;
-        ApplyRules.Content = $"套用全部規則（{fixable}）";
         ApplyRules.Visibility = Shown(rules);
-        Remaining.Text = rules || here || counts[(int)kind] == 0 ? "" : $"還有 {counts[(int)kind]} 個{KindName(kind)}";
     }
 
     const int RowsPerPage = 20;
@@ -348,13 +350,35 @@ public partial class PanelWindow : Window
     async void OnLocate(object sender, MouseButtonEventArgs e)
     {
         var issue = Data(sender) switch { RowItem r => r.Issue, SingleCard c => c.Issue, _ => null };
+        e.Handled = true;
         if (_busy || issue is null || _source is not { } source || _session is not { } session) return;
         string text = session.Text;
         try { await _worker.Run(() => source.Select(issue.Start, issue.Length, text)); }
         catch (Exception) { Say("無法在文件中選取這段文字。"); }
     }
 
-    void OnCardEnter(object sender, RoutedEventArgs e) { if (Data(sender) is CardItem c) Select(c); }
+    /// <summary>點一下展開說明，並在文件中選取。滑鼠只是經過時不展開，清單才不會跳動。</summary>
+    void OnCardClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Handled || Data(sender) is not CardItem c || c.Card.Kind == IssueKind.Rule) return;
+        if (!c.IsSelected) _openedAt = DateTime.Now;
+        Select(c);
+        ((FrameworkElement)sender).BringIntoView();
+        if (c is SingleCard) OnLocate(sender, e);
+    }
+
+    /// <summary>用 Tab 鍵移到的那項也展開；按著滑鼠時不展開，以免按鈕從游標下移開。</summary>
+    void OnCardFocus(object sender, RoutedEventArgs e)
+    {
+        if (Mouse.LeftButton == MouseButtonState.Released && Data(sender) is CardItem c && c.Card.Kind != IssueKind.Rule) Select(c);
+    }
+
+    DateTime _openedAt;
+
+    /// <summary>展開時版面會移動；連點兩下的第二下不算，以免誤按剛移到游標下的按鈕。</summary>
+    void OnListDown(object sender, MouseButtonEventArgs e) => e.Handled = DateTime.Now - _openedAt < TimeSpan.FromMilliseconds(500);
+
+    void OnHeadClick(object sender, MouseButtonEventArgs e) => OnToggle(sender, e);
 
     void OnToggle(object sender, RoutedEventArgs e)
     {

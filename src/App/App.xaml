@@ -7,6 +7,7 @@
     <SolidColorBrush x:Key="Paper" Color="#F4F7F6" />
     <SolidColorBrush x:Key="Accent" Color="#0F6B62" />
     <SolidColorBrush x:Key="AccentDark" Color="#0A4F48" />
+    <SolidColorBrush x:Key="Tint" Color="#E2F0ED" />
     <SolidColorBrush x:Key="Wrong" Color="#B3261E" />
     <SolidColorBrush x:Key="TermInk" Color="#8A5300" />
     <FontFamily x:Key="Ui">Microsoft JhengHei UI, Segoe UI, WenQuanYi Zen Hei</FontFamily>

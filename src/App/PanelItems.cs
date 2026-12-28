@@ -3,7 +3,7 @@ using Proofreader.Core;
 
 namespace Proofreader.App;
 
-/// <summary>面板上的一張卡片。滑鼠移過去就選取，選取的那張按鈕用實心顯示。</summary>
+/// <summary>面板上的一項。選取的那項會展開說明，建議按鈕用實心顯示。</summary>
 public abstract class CardItem(ReviewCard card) : INotifyPropertyChanged
 {
     bool _selected;
@@ -12,17 +12,17 @@ public abstract class CardItem(ReviewCard card) : INotifyPropertyChanged
     public string Title => Show(Card.Title);
     public string Note => Card.Note;
     public IReadOnlyList<FixOption> Options { get; protected init; } = [];
-    /// <summary>放不下的其他建議，收在「▾」選單裡。</summary>
+    /// <summary>放不下的其他建議，展開後按「其他說法」列出。</summary>
     public IReadOnlyList<FixOption> Others { get; protected init; } = [];
     public bool HasOthers => Others.Count > 0;
     /// <summary>錯字只直接列出最可能的一個；用語有兩種說法、而且一行放得下時兩個都列。</summary>
     protected int Inline => Card.Kind == IssueKind.Term && Excerpt.Width(string.Concat(Card.Issues[0].Suggestions.Take(2))) <= 4 ? 2 : 1;
     public string OthersSpoken => $"「{Card.Title}」的其他建議";
+    public string OthersLabel => Card.Kind == IssueKind.Term ? "其他說法" : "其他建議";
     public string Spoken => $"{Card.Title}，{Card.Note}";
     public string IgnoreSpoken => $"忽略「{Card.Title}」";
     public string DictionarySpoken => $"把「{Card.Title}」加入字典";
-    protected bool CanAddWord => Card.Kind != IssueKind.Rule && Card.Issues[0].Length > 1;
-    public bool ShowDictionary => CanAddWord && (IsSelected || Card.IsGroup);
+    public bool CanAddWord => Card.Kind != IssueKind.Rule && Card.Issues[0].Length > 1;
     public bool IsSelected
     {
         get => _selected;
@@ -31,7 +31,6 @@ public abstract class CardItem(ReviewCard card) : INotifyPropertyChanged
             if (_selected == value) return;
             _selected = value;
             PropertyChanged?.Invoke(this, new(nameof(IsSelected)));
-            PropertyChanged?.Invoke(this, new(nameof(ShowDictionary)));
         }
     }
 
@@ -63,8 +62,8 @@ public sealed class SingleCard : CardItem
     {
         var all = FixOption.For(this, canApply);
         (Options, Others) = (all.Take(Inline).ToList(), all.Skip(Inline).ToList());
-        // 一行大約放得下 15 個字；放不下時會自動換行
-        double room = 14.5 - Excerpt.Width(Original) - Options.Sum(o => Excerpt.Width(o.Label) + 1.8) - (HasOthers ? 1.5 : 0);
+        // 一行大約放得下 18 個字；放不下時會自動換行
+        double room = 18 - Excerpt.Width(Original) - Options.Sum(o => Excerpt.Width(o.Label) + 1.8);
         double each = Math.Min(room / 2, 7);
         (Before, After) = Excerpt.Around(text, Issue.Start, Issue.End, Math.Max(each, 4), Math.Max(each, 3));
         Sentence = Excerpt.Sentence(text, Issue.Start, Issue.End) + "\n（點一下，在文件中選取）";
@@ -96,7 +95,7 @@ public sealed class RowItem
         if (!ShowSpace) New = CardItem.Show(e.New);
         (Before, After) = Excerpt.Around(text, e.Start, e.Start + e.Old.Length, 6, 6);
         Sentence = Excerpt.Sentence(text, issue.Start, issue.End) + "\n（點一下，在文件中選取）";
-        // 規則的每一處都是同樣的改法，用上方按鈕一次修正；不能直接修改的程式才提供複製
+        // 規則的每一處都是同樣的改法，用「修正」一次改完；不能直接修改的程式才提供複製
         ShowAction = issue.Best is not null && rule != canApply;
         ActionLabel = canApply ? "改" : "複製";
         ActionHint = canApply ? $"只把這一處改成「{issue.Best}」" : $"複製「{issue.Best}」";
@@ -111,11 +110,11 @@ public sealed class GroupCard : CardItem
     public string CountText => $"　{Card.Issues.Count} 處";
     public IReadOnlyList<RowItem> Rows { get; }
     public FixOption FixAll { get; }
-    public string Arrow => Rows.Count > 0 ? "▲" : "▼";
+    public string Arrow => Rows.Count > 0 ? "▼" : "▶";
     public string ArrowSpoken => Rows.Count > 0 ? $"收合「{Card.Title}」" : $"展開「{Card.Title}」";
     public bool HasMore => Rows.Count < Card.Issues.Count && (IsWord || Rows.Count > 0);
-    public string MoreLabel => $"再看其他 {Card.Issues.Count - Rows.Count} 處 ▼";
-    public bool ShowFooter => HasMore || CanAddWord;
+    public string MoreLabel => $"再看其他 {Card.Issues.Count - Rows.Count} 處";
+    public System.Windows.Thickness Indent => IsRule ? new(16, 0, 0, 6) : new(0, 0, 0, 6);
 
     /// <param name="shown">要列出幾處；0 代表收合。</param>
     public GroupCard(ReviewCard card, string text, bool canApply, int shown) : base(card)
@@ -126,6 +125,6 @@ public sealed class GroupCard : CardItem
             var all = FixOption.For(this, canApply);
             (Options, Others) = (all.Take(Inline).ToList(), all.Skip(Inline).ToList());
         }
-        FixAll = new(this, card.Issues, null, $"修正這 {card.Fixable} 處", "", $"修正「{card.Title}」這 {card.Fixable} 處", Visible: IsRule && canApply && card.Fixable > 0);
+        FixAll = new(this, card.Issues, null, "修正", "", $"修正「{card.Title}」這 {card.Fixable} 處", Visible: IsRule && canApply && card.Fixable > 0);
     }
 }
