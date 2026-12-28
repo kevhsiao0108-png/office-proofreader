@@ -9,6 +9,13 @@ public sealed class TrayIcon : IDisposable
 {
     readonly Forms.NotifyIcon _icon;
 
+    /// <summary>照系統匣的實際大小取圖，小尺寸才會用到筆畫簡化的版本。</summary>
+    static System.Drawing.Icon LoadIcon()
+    {
+        using var s = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
+        return new(s, Forms.SystemInformation.SmallIconSize);
+    }
+
     public TrayIcon(BubbleWindow bubble)
     {
         var menu = new Forms.ContextMenuStrip();
@@ -36,7 +43,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new Forms.NotifyIcon
         {
             Text = "文字校對：按一下檢查目前的文件",
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Process.GetCurrentProcess().MainModule!.FileName),
+            Icon = LoadIcon(),
             ContextMenuStrip = menu,
             Visible = true
         };

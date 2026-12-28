@@ -177,13 +177,14 @@ public partial class BubbleWindow : Window
         Tab.CornerRadius = right ? new(10, 0, 0, 10) : new(0, 10, 10, 0);
         Tab.BorderThickness = right ? new(1, 1, 0, 1) : new(0, 1, 1, 1);
         Label.FontSize = open ? 20 : 16;
+        Logo.Width = open ? 32 : 24;
     }
 
     void Caption()
     {
         bool tick = !_busy && _panel.Clean;
-        Label.Text = _busy ? "…" : "校";
-        Label.Visibility = tick ? Visibility.Collapsed : Visibility.Visible;
+        Label.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
+        Logo.Visibility = _busy || tick ? Visibility.Collapsed : Visibility.Visible;
         Tick.Visibility = tick ? Visibility.Visible : Visibility.Collapsed;
     }
 

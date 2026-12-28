@@ -15,7 +15,14 @@
       </ContextMenu>
     </Border.ContextMenu>
     <Grid>
-      <TextBlock x:Name="Label" Text="校" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <Viewbox x:Name="Logo" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Canvas Width="64" Height="64">
+          <Path Data="M16,9 V55 M7,22 H24 M44,8 V14 M33,18.5 H56" Stroke="White" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          <Path Data="M15,25 Q12,35 6,41 M18.5,29 L24,35 M39,25.5 L34,31 M49,25.5 L54,30.5" Stroke="White" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          <Path Data="M31,43 L40,53 L57,38" Stroke="#FFC24B" StrokeThickness="6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+        </Canvas>
+      </Viewbox>
+      <TextBlock x:Name="Label" Text="…" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
       <Path x:Name="Tick" Data="M 0,6 L 5,11 L 15,0" Stroke="White" StrokeThickness="2.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
     </Grid>
   </Border>

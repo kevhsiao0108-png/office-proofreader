@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OfficeProofreader</AssemblyName>
     <RootNamespace>Proofreader.App</RootNamespace>
-    <Version>0.9.1</Version>
+    <Version>0.9.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <SatelliteResourceLanguages>zh-Hant</SatelliteResourceLanguages>
@@ -26,6 +26,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>
+  <ItemGroup><Resource Include="app.ico" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
   <!-- 縮小下載檔：拿掉用不到的設計工具、除錯元件與 Visual Basic 元件 -->
   <Target Name="TrimUnused" AfterTargets="ComputeResolvedFilesToPublishList">
