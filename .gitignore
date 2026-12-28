@@ -1,0 +1,6 @@
+bin/
+obj/
+dist/
+__pycache__/
+# 模型檔太大，請從 Releases 的 full 壓縮檔取出後放在這裡
+model/*.onnx

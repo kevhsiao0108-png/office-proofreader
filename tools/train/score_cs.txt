@@ -1,0 +1,26 @@
+using System.Diagnostics; using System.Globalization; using Microsoft.ML.OnnxRuntime; using Microsoft.ML.OnnxRuntime.Tensors;
+var sw=Stopwatch.StartNew(); string D=args[0]+"/";
+var vocab=File.ReadLines(D+"vocab_small.txt").Select((w,i)=>(w,i)).Where(x=>x.w.Length==1).ToDictionary(x=>x.w[0],x=>x.i);
+var sp=File.ReadLines(D+"vocab_small.txt").Take(200).ToList(); int UNK=sp.IndexOf("[UNK]"),CLS=sp.IndexOf("[CLS]"),SEP=sp.IndexOf("[SEP]"),MASK=sp.IndexOf("[MASK]");
+var conf=File.ReadLines(D+(Environment.GetEnvironmentVariable("CONF")??"conf2.tsv")).Select(l=>l.Split('\t')).Where(f=>vocab.ContainsKey(f[1][0])).GroupBy(f=>f[0][0]).ToDictionary(g=>g.Key,g=>g.Select(f=>(C:f[1][0],P:float.Parse(f[2],CultureInfo.InvariantCulture))).ToArray());
+var w=File.ReadAllText(D+"lr.txt").Split(' ').Select(x=>double.Parse(x,CultureInfo.InvariantCulture)).ToArray();
+var so=new SessionOptions{IntraOpNumThreads=int.Parse(args[1])}; var ses=new InferenceSession(D+args[2],so);
+Console.WriteLine($"載入 {sw.ElapsedMilliseconds} ms");
+int Id(char c)=>vocab.GetValueOrDefault(char.ToLowerInvariant(c),UNK);
+float[] Run(List<int[]> b,List<int> sel){ int L=b.Max(x=>x.Length); var ids=new DenseTensor<long>([b.Count,L]); var att=new DenseTensor<long>([b.Count,L]);
+  for(int r=0;r<b.Count;r++) for(int k=0;k<b[r].Length;k++){ids[r,k]=b[r][k];att[r,k]=1;}
+  using var o=ses.Run([NamedOnnxValue.CreateFromTensor("ids",ids),NamedOnnxValue.CreateFromTensor("att",att),NamedOnnxValue.CreateFromTensor("sel",new DenseTensor<long>(sel.Select(x=>(long)x).ToArray(),[sel.Count]))]);
+  return ((DenseTensor<float>)o[0].Value).Buffer.ToArray(); }
+foreach(var f in args.Skip(3)){ var X=File.ReadAllLines(D+f+".txt"); var E=File.ReadLines(D+f+".txt.eng").Select(l=>l.Split('\t')).ToDictionary(p=>(int.Parse(p[0]),int.Parse(p[1])),p=>p[2][0]);
+ sw.Restart(); int V=0,masks=0; var hits=new List<string>();
+ for(int i=0;i<X.Length;i++){ var s=X[i]; int[] q=[CLS,..s.Select(Id),SEP]; int n=q.Length;
+  var pos=Enumerable.Range(0,s.Length).Where(j=>conf.ContainsKey(s[j])&&vocab.ContainsKey(s[j])).ToList(); if(pos.Count==0)continue;
+  var lp=Run([q],pos.Select(j=>j+1).ToList()); V=lp.Length/pos.Count; var c2=new List<(int j,int k)>();
+  for(int k=0;k<pos.Count;k++){ int j=pos[k]; float o=lp[k*V+vocab[s[j]]],best=conf[s[j]].Max(c=>lp[k*V+vocab[c.C]]-c.P); if(best-o>-5||E.ContainsKey((i,j))) c2.Add((j,k)); }
+  masks+=c2.Count;
+  foreach(var ch in c2.Chunk(8)){ int rr=0; var b=ch.Select(c=>{var t=(int[])q.Clone();t[c.j+1]=MASK;return t;}).ToList(); var mp=Run(b,ch.Select(c=>n*rr++ +c.j+1).ToList());
+   for(int r=0;r<ch.Length;r++){ var (j,k)=ch[r]; char a=s[j]; bool he=E.TryGetValue((i,j),out char e); IEnumerable<(char C,float P)> cs=conf[a]; if(he&&vocab.ContainsKey(e)&&!conf[a].Any(c=>c.C==e)) cs=cs.Append((e,2.5f));
+    var z=cs.MaxBy(c=>mp[r*V+vocab[c.C]]-c.P); double mb=mp[r*V+vocab[z.C]]-z.P,mo=mp[r*V+vocab[a]],mx=mp.AsSpan(r*V,V).ToArray().Max(),o=lp[k*V+vocab[a]],nm=lp[k*V+vocab[z.C]]-z.P;
+    double[] x=[nm-o,mb-mo,Math.Min(mb,0),mx-mb,z.P,he&&e==z.C?1:0,he&&e!=z.C?1:0,Math.Max(mo,-15)]; double sc=w[8]; for(int m=0;m<8;m++) sc+=w[m]*x[m];
+    hits.Add($"{i}\t{j}\t{z.C}\t{sc.ToString(CultureInfo.InvariantCulture)}\t{string.Join(" ",x.Select(v=>v.ToString("R",CultureInfo.InvariantCulture)))}"); } } }
+ File.WriteAllLines(D+f+"."+Path.GetFileNameWithoutExtension(args[2])+Environment.GetEnvironmentVariable("TAG"),hits); int chars=X.Sum(x=>x.Length); Console.WriteLine($"{f} {chars}字 {sw.Elapsed.TotalSeconds:F1}s = 每千字 {sw.Elapsed.TotalSeconds*1000/chars:F2}s 遮字{masks} 記憶體{Process.GetCurrentProcess().WorkingSet64/1000000}MB"); }

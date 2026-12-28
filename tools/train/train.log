@@ -1,0 +1,46 @@
+Loading weights:   0%|          | 0/202 [00:00<?, ?it/s]Loading weights: 100%|██████████| 202/202 [00:00<00:00, 4410.92it/s]
+[transformers] [1mBertForMaskedLM LOAD REPORT[0m from: m/bert-base-chinese
+Key                         | Status     |  | 
+----------------------------+------------+--+-
+cls.seq_relationship.weight | UNEXPECTED |  | 
+bert.pooler.dense.weight    | UNEXPECTED |  | 
+cls.seq_relationship.bias   | UNEXPECTED |  | 
+bert.pooler.dense.bias      | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+50 0.5290 54s
+100 0.5092 127s
+150 0.4724 206s
+200 0.4885 282s
+250 0.4397 361s
+300 0.4321 441s
+350 0.4185 523s
+400 0.4210 603s
+450 0.4019 681s
+500 0.4173 762s
+550 0.3923 844s
+600 0.3822 923s
+650 0.3809 1001s
+700 0.3899 1082s
+750 0.3951 1165s
+800 0.4090 1249s
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:00<00:00,  3.70it/s]Writing model shards: 100%|██████████| 1/1 [00:00<00:00,  3.70it/s]
+850 0.3908 1334s
+900 0.3987 1416s
+950 0.3908 1497s
+1000 0.3809 1577s
+1050 0.3612 1657s
+1100 0.3488 1736s
+1150 0.3683 1817s
+1200 0.3762 1899s
+1250 0.3626 1980s
+1300 0.3503 2061s
+1350 0.3472 2146s
+1400 0.3671 2222s
+1450 0.3642 2304s
+1500 0.3462 2388s
+1550 0.3325 2467s
+1600 0.3499 2548s
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:00<00:00, 10.01it/s]
+完成

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Proofreader.Core</AssemblyName>
+    <RootNamespace>Proofreader.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/*" LogicalName="%(Filename)%(Extension)" />
+    <!-- 版本鎖定：較新的官方版（已確認 1.32）內建會把使用紀錄上傳到微軟的功能，不可直接升級 -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="[1.23.2]" />
+    <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
+  </ItemGroup>
+</Project>
