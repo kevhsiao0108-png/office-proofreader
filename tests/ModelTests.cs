@@ -228,4 +228,22 @@ public class ModelTests
             ((IEnumerable<(int, int)>)typeof(SentenceModel).GetMethod("Sentences", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [t])!)
             .Select(p => t.Substring(p.Item1, p.Item2)).ToList();
     }
+
+    [Theory]
+    [InlineData("前一句。\r本句。後一句。", 5, -1, "前一句。")]
+    [InlineData("前一句。\r本句。後 一句。", 8, 1, "後一句。")]
+    [InlineData("本句。", 0, -1, "")]
+    [InlineData("本句。", 3, 1, "")]
+    public void 前後文略過空白與換行(string text, int at, int step, string expected) => Assert.Equal(expected, Nearby(text, at, step));
+
+    [Fact]
+    public void 前後文最多四十字()
+    {
+        string text = string.Concat(Enumerable.Range(0, 100).Select(i => (char)('一' + i)));
+        Assert.Equal(text[20..60], Nearby(text, 60, -1));
+        Assert.Equal(text[10..50], Nearby(text, 10, 1));
+    }
+
+    static string Nearby(string text, int at, int step) =>
+        (string)typeof(SentenceModel).GetMethod("Nearby", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [text, at, step])!;
 }

@@ -21,6 +21,12 @@ public sealed partial class SentenceModel : IDisposable
     const string FileHash = "d315997ed146d1254d86fd586d8a3f9eb43aa727b12275afe06d29ef79234917";
     /// <summary>分數超過這個值才提示；在開發資料上選定。</summary>
     const double Threshold = -0.6;
+    /// <summary>
+    /// 只看一句時，分數在 UnsureLow 到 UnsureHigh 之間算沒把握，再連前後各 Around 個字看一次，以第二次的分數為準。
+    /// 全部的字都看前後文，效果差不多，時間卻要 2.5 倍。
+    /// </summary>
+    const double UnsureLow = -4, UnsureHigh = 0;
+    const int Around = 40;
     /// <summary>最常混用、模型判斷又可靠的字，門檻放寬多少。</summary>
     static readonly Dictionary<string, double> Easier = new() { ["在再"] = 1.7, ["再在"] = 1.7, ["做作"] = 0.8, ["作做"] = 0.8 };
     /// <summary>第一遍看時，替代字比原字差超過這個值就不必再看第二遍。</summary>
@@ -177,7 +183,7 @@ public sealed partial class SentenceModel : IDisposable
         foreach (var (start, length) in Sentences(text))
         {
             cancel.ThrowIfCancellationRequested();
-            var (found, other) = Judge(text.Substring(start, length), start, opinions);
+            var (found, other) = Judge(text.Substring(start, length), start, opinions, Nearby(text, start, -1), Nearby(text, start + length, 1));
             foreach (var (at, fix) in found) fixes[start + at] = fix;
             slips.AddRange(other.Select(x => x with { Start = start + x.Start }));
             progress?.Report((start + length) / (double)text.Length);
@@ -259,11 +265,11 @@ public sealed partial class SentenceModel : IDisposable
         }
     }
 
-    (List<(int At, char Fix)> Typos, List<Slip> Slips) Judge(string s, int offset, Dictionary<int, char> opinions)
+    (List<(int At, char Fix)> Typos, List<Slip> Slips) Judge(string s, int offset, Dictionary<int, char> opinions, string left = "", string right = "")
     {
         var (ids, _, _, _, mask) = Vocab.Value;
         var suspects = Enumerable.Range(0, s.Length).Where(j => ids.ContainsKey(s[j]) && Confusable.Value.ContainsKey(s[j])).ToList();
-        string key = s + "\0" + string.Concat(Enumerable.Range(0, s.Length).Select(j => opinions.TryGetValue(offset + j, out char c) ? $"{j}{c}" : ""));
+        string key = left + "\0" + s + "\0" + right + "\0" + string.Concat(Enumerable.Range(0, s.Length).Select(j => opinions.TryGetValue(offset + j, out char c) ? $"{j}{c}" : ""));
         lock (_lock)
         {
             if (_cache.TryGetValue(key, out var known)) return known;
@@ -282,27 +288,33 @@ public sealed partial class SentenceModel : IDisposable
 
             // 第二遍：遮住可疑的字，只憑前後文猜
             var result = new List<(int At, char Fix)>();
+            var unsure = new List<int>();
             foreach (var part in second.Chunk(Batch))
             {
-                var masked = part.Select(p => { var t = (int[])tokens.Clone(); t[p.At + 1] = mask; return t; }).ToArray();
-                var guess = Run(masked, part.Select((p, r) => r * tokens.Length + p.At + 1).ToArray());
+                var guess = Guess(tokens, part.Select(p => p.At + 1));
                 for (int r = 0; r < part.Length; r++)
                 {
-                    var (j, row) = part[r];
-                    int g = r * size, own = ids[s[j]];
-                    char opinion = opinions.GetValueOrDefault(offset + j);
-                    IEnumerable<(char Char, float Penalty)> options = Confusable.Value[s[j]];
-                    if (opinion != 0 && ids.ContainsKey(opinion) && !options.Any(c => c.Char == opinion)) options = options.Append((opinion, 2.5f));
-                    var pick = options.MaxBy(c => guess[g + ids[c.Char]] - c.Penalty);
-                    double alternative = guess[g + ids[pick.Char]] - pick.Penalty, original = guess[g + own];
-                    float top = guess[g];
-                    for (int k = 1; k < size; k++) top = Math.Max(top, guess[g + k]);
-                    double[] x =
-                    [
-                        seen[row + ids[pick.Char]] - pick.Penalty - seen[row + own], alternative - original, Math.Min(alternative, 0), top - alternative,
-                        pick.Penalty, opinion == pick.Char ? 1 : 0, opinion != 0 && opinion != pick.Char ? 1 : 0, Math.Max(original, -15)
-                    ];
-                    if (Bias + x.Zip(Weights, (a, b) => a * b).Sum() + Easier.GetValueOrDefault($"{s[j]}{pick.Char}") > Threshold) result.Add((j, pick.Char));
+                    var (fix, score) = Pick(s[part[r].At], opinions.GetValueOrDefault(offset + part[r].At), seen.AsSpan(part[r].Row, size), guess.AsSpan(r * size, size));
+                    if (score > UnsureLow && score < UnsureHigh && left.Length + right.Length > 0) unsure.Add(part[r].At);
+                    else if (score > Threshold) result.Add((part[r].At, fix));
+                }
+            }
+
+            // 第三遍：猜得到但沒把握的字，連前後句一起再看一次
+            if (unsure.Count > 0)
+            {
+                var wide = Encode(left + s + right);
+                int[] at = unsure.Select(j => left.Length + j + 1).ToArray();
+                var seenWide = Run([wide], at);
+                foreach (var part in Enumerable.Range(0, at.Length).Chunk(Batch))
+                {
+                    var guess = Guess(wide, part.Select(k => at[k]));
+                    for (int r = 0; r < part.Length; r++)
+                    {
+                        int j = unsure[part[r]];
+                        var (fix, score) = Pick(s[j], opinions.GetValueOrDefault(offset + j), seenWide.AsSpan(part[r] * size, size), guess.AsSpan(r * size, size));
+                        if (score > Threshold) result.Add((j, fix));
+                    }
                 }
             }
             foreach (var (at, word) in FindWrongWords(s, seen))
@@ -314,6 +326,44 @@ public sealed partial class SentenceModel : IDisposable
             if (_cache.Count >= CacheLimit) _cache.Clear();
             return _cache[key] = (result, FindSlips(s, seen, signs));
         }
+    }
+
+    /// <summary>每一列遮住一個位置，傳回模型對那個位置的猜測（一列接一列）。</summary>
+    float[] Guess(int[] tokens, IEnumerable<int> positions)
+    {
+        var at = positions.ToArray();
+        var masked = at.Select(p => { var t = (int[])tokens.Clone(); t[p] = Vocab.Value.Mask; return t; }).ToArray();
+        return Run(masked, at.Select((p, r) => r * tokens.Length + p).ToArray());
+    }
+
+    /// <summary>選出最可能的字，並算出有多大把握；seen 是照原樣看、guess 是遮住後猜的結果。</summary>
+    static (char Fix, double Score) Pick(char c, char opinion, ReadOnlySpan<float> seen, ReadOnlySpan<float> guess)
+    {
+        var ids = Vocab.Value.Ids;
+        IEnumerable<(char Char, float Penalty)> options = Confusable.Value[c];
+        if (opinion != 0 && ids.ContainsKey(opinion) && !options.Any(o => o.Char == opinion)) options = options.Append((opinion, 2.5f));
+        (char Char, float Penalty) pick = default;
+        double alternative = double.NegativeInfinity;
+        foreach (var o in options) if (guess[ids[o.Char]] - o.Penalty is var v && v > alternative) (pick, alternative) = (o, v);
+        double original = guess[ids[c]];
+        float top = guess[0];
+        foreach (float v in guess) top = Math.Max(top, v);
+        double[] x =
+        [
+            seen[ids[pick.Char]] - pick.Penalty - seen[ids[c]], alternative - original, Math.Min(alternative, 0), top - alternative,
+            pick.Penalty, opinion == pick.Char ? 1 : 0, opinion != 0 && opinion != pick.Char ? 1 : 0, Math.Max(original, -15)
+        ];
+        return (pick.Char, Bias + x.Zip(Weights, (a, b) => a * b).Sum() + Easier.GetValueOrDefault($"{c}{pick.Char}"));
+    }
+
+    /// <summary>句子前面（step 為 -1）或後面最近的文字，去掉空白與換行，最多 Around 個字。</summary>
+    internal static string Nearby(string text, int at, int step)
+    {
+        var found = new List<char>(Around);
+        for (int i = step < 0 ? at - 1 : at; i >= 0 && i < text.Length && found.Count < Around; i += step)
+            if (!char.IsWhiteSpace(text[i]) && !char.IsControl(text[i])) found.Add(text[i]);
+        if (step < 0) found.Reverse();
+        return string.Concat(found);
     }
 
     static int[] Encode(string s, int blank = -1)
